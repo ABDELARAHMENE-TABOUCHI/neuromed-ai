@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Explore biomedical named entity recognition with BiLSTM-CRF, BioLinkBERT and PubMedBERT on BC5CDR.">
+<title>NeuroMed AI · Biomedical research studio</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath stroke='%2331c888' stroke-width='6' fill='none' d='M3 29L10 5L22 27L29 3'/%3E%3C/svg%3E">
+<style>/*STYLE*/</style></head>
+<body>
+<script>try{document.documentElement.dataset.theme=localStorage.nmTheme||'dark'}catch{}</script>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="wrap top">
+<a class="brand" href="#overview" aria-label="NeuroMed AI home"><svg width="46" height="40" viewBox="0 0 54 46" aria-hidden="true"><defs><linearGradient id="fold" x1=".15" x2=".9" y2="1"><stop stop-color="#019364"/><stop offset=".5" stop-color="#55ffc0"/><stop offset="1" stop-color="#087353"/></linearGradient></defs><path fill="currentColor" d="M1 39 11 9Q14 2 23 7L12 35 1 45ZM30 39 41 10 53 1 42 34Q40 43 30 39"/><path fill="url(#fold)" d="M11 9Q15 3 23 7L42 34Q39 43 30 39Z"/></svg>NeuroMed AI</a>
+<nav id="nav" aria-label="Main"><a href="#overview">Overview</a><a href="#analysis">Analysis Studio</a><a href="#explore">Entity Explorer</a><a href="#analytics">Analytics</a><a href="#inventory-page">Inventory</a></nav>
+<div class="row tools"><button class="icon" id="language" aria-label="Switch language">FR</button>
+<button class="icon" id="commands" title="Commands (Ctrl + K)" aria-label="Open commands" data-icon="command"></button>
+<button class="icon" id="theme" title="Switch theme" aria-label="Switch theme"></button>
+<a class="api" href="/docs" target="_blank" rel="noopener">API ↗</a>
+<button class="icon" id="menu" aria-controls="nav" aria-expanded="false" aria-label="Navigation" data-icon="menu"></button>
+</div></div></header>
+<main id="main" class="wrap" tabindex="-1">
+<section id="overview" class="page">
+<div class="hero">
+<div class="intro"><div class="tag">Biomedical NLP <span class="edition">Research Edition</span></div><h1>Biomedical text.<br><em>Decoded.</em></h1>
+<p>Identify chemicals and diseases in scientific abstracts. Compare predictions across three models.</p>
+<div class="row"><a class="primary" href="#analysis">Start analysis <i data-icon="arrow"></i></a><button class="ghost" id="try">Try example</button><button class="link" id="tour">Guided tour</button></div></div>
+<div class="stage"><div id="specimen"><button id="compound" title="Switch molecule"></button></div><canvas id="molecule" aria-label="Interactive molecular illustration. Drag to rotate."></canvas>
+<div class="etch"><img src="data:image/webp;base64,@@atlas.webp" alt="Engraved brain illustration"><span>Fig. 01 &nbsp; / &nbsp; Neural atlas</span></div>
+<div id="lens" hidden><button class="pill" id="plus" aria-label="Zoom in">+</button><button class="pill" id="minus" aria-label="Zoom out">−</button></div><div class="controls row"><button class="pill" aria-pressed="false" id="scan">Wireframe</button><button id="rotate" class="pill"></button><button class="pill icon" title="Reset view" aria-label="Reset molecular view" id="reset" data-icon="reset"></button></div></div>
+</div>
+<div class="preview panel">
+<div class="between"><h2>Entity preview</h2><div class="row"><div class="legend"></div><button id="auto" class="icon" aria-label="Auto preview"></button></div></div>
+<div id="demoTabs" class="tabs"></div><div id="demo" class="excerpt"></div>
+<div class="between"><small>Recorded example · Three models</small><button class="link" id="nextDemo">Next example →</button></div>
+</div>
+<div class="section-title between"><div><div class="tag">BC5CDR / Notebook reports</div><h2>Test results</h2></div><a class="link" href="#analytics">Compare metrics ↗</a></div><div class="three" id="scorecards"></div><div class="section-title between"><div><div class="tag">Model architecture</div><h2>Inside the pipeline</h2></div></div>
+<div id="pipeline" class="panel"></div>
+</section>
+<section id="analysis" class="page" hidden>
+<div class="pagehead between"><div><div class="tag">01 / Input</div><h1>Analysis Studio</h1></div><div class="row"><button id="sidebar" aria-pressed="false">Library</button><button id="history" data-icon="clock">History</button><button id="focus" data-icon="expand">Focus</button></div></div>
+<div id="workspaceModes" class="tabs"></div>
+<div id="labTool" class="stack" hidden></div>
+<div class="studio grid">
+<div class="panel editor"><div class="between"><h2>Source document</h2><small id="count"></small></div>
+<div id="importPreview" hidden></div><div class="writing"><pre aria-hidden="true" id="lines">1</pre><textarea id="source" aria-label="Source document" spellcheck="false" placeholder="Paste an English abstract or choose an example…" maxlength="24000"></textarea></div>
+<div class="between"><div class="row"><button class="primary" id="run" data-icon="pulse">Analyze all models</button><button id="clear">Clear</button></div><small>Ctrl + Enter</small></div>
+<div id="modelFlow" class="three"></div><div id="status" role="status"></div>
+<div id="drop"><div class="between"><button id="upload" data-icon="upload">Import file</button><input type="file" id="file" accept=".txt,.png,.jpg,.jpeg" hidden><select id="ocr" aria-label="Image recognition"><option value="printed">Printed · Browser OCR</option><option value="hand">Handwriting · Server OCR</option></select></div><small>Drop TXT, PNG or JPG here · up to 8 MB</small><small id="handTip" hidden>Crop to a single handwritten line. Check spelling and punctuation before analysis.</small></div>
+<small>Use public or synthetic text only. The server receives your analysis text and handwritten images. Printed OCR runs in the browser.</small></div>
+<aside class="stack"><div class="panel"><div class="between"><h2>Sample library</h2><i data-icon="book"></i></div><div id="samples"></div></div>
+<div class="panel"><div class="tag">Input limits</div><p>BiLSTM-CRF reads 256 tokens. BERT models read 512 including special tokens. Longer inputs can yield incomplete comparisons.</p><a href="#explore" class="link">View last analysis →</a></div></aside>
+</div></section>
+<section id="explore" class="page" hidden></section><section id="analytics" class="page" hidden></section><section id="inventory-page" class="page" hidden></section>
+<footer class="between"><span>NeuroMed AI &nbsp; / &nbsp; Abdelrahmene Tabouchi</span><small>Research only · Model predictions are not a diagnosis.</small><button class="link" id="present" data-icon="expand">Presentation</button></footer>
+</main>
+<dialog id="modal"><div class="between"><h2 id="dialogTitle"></h2><button id="close" aria-label="Close" class="icon" data-icon="close"></button></div><div id="dialogBody"></div></dialog>
+<div id="notice" hidden role="status"></div>
+<div id="presentation" hidden><button id="back" aria-label="Previous slide">←</button><span id="slide"></span><button id="forward" aria-label="Next slide">→</button><button id="exit">Exit</button></div>
+<div id="guide" hidden></div><article id="printout"></article>
+<!--THREE--><!--PACKED--><script>
+"use strict";
+const DB=/*DATA*/;
+/*SCRIPTS*/
+</script><!--LICENSE--></body></html>

@@ -7,8 +7,13 @@ import pickle
 import re
 from transformers import AutoTokenizer, AutoModelForTokenClassification
 import torch.nn as nn
-from crf import CRF
+try:
+    from crf import CRF
+except ImportError:
+    from torchcrf import CRF
 import uvicorn
+from time import perf_counter
+from threading import Lock
 import os
 import io
 
@@ -168,46 +173,87 @@ def predict_transformer(text, model, tokenizer):
     return result
 
 # ---------- 4. Initialisation FastAPI ----------
-@app.post("/predict")
-async def predict(text: str = Form(...)):
-    return {
-        "BiLSTM-CRF": predict_bilstm(text),
-        "BioLinkBERT": predict_transformer(text, biolinkbert_model, biolinkbert_tokenizer),
-        "PubMedBERT": predict_transformer(text, pubmedbert_model, pubmedbert_tokenizer)
-    }
+def prediction_offsets(text, tokenizer, rows):
+    """Return Unicode code-point offsets, matching the model's token filters."""
+    if tokenizer is None:
+        spans = [m.span() for m in re.finditer(r'\w+|[^\w\s]', text)]
+        return spans[:len(rows)], len(spans) > len(rows)
 
-# Load OCR Model once lazily
-ocr_processor = None
-ocr_model = None
+    if tokenizer is not None:
+        if not getattr(tokenizer, "is_fast", True):
+            return None, None
+        enc = tokenizer(text, truncation=False, return_offsets_mapping=True, verbose=False)
+        tokens = tokenizer.convert_ids_to_tokens(enc["input_ids"])
+        offsets = enc["offset_mapping"]
+        clipped = len(tokens) > 512
+
+    pairs = [(t, span) for t, span in zip(tokens, offsets)
+             if t not in ("[CLS]", "[SEP]") and not t.startswith("[UNK]")][:len(rows)]
+    if [t for t, _ in pairs] != [r[0] for r in rows]:
+        return None, clipped
+    return [p for _, p in pairs], clipped
+
+
+@app.post("/predict")
+def predict(text: str = Form(...), detail: bool = False):
+    # The legacy endpoint continues to return the original raw token/tag pairs.
+    predictions, metadata = {}, {}
+    for name, model, tokenizer in [
+        ("BiLSTM-CRF", bilstm_model, None),
+        ("BioLinkBERT", biolinkbert_model, biolinkbert_tokenizer),
+        ("PubMedBERT", pubmedbert_model, pubmedbert_tokenizer),
+    ]:
+        started = perf_counter()
+        rows = predict_bilstm(text) if tokenizer is None else predict_transformer(text, model, tokenizer)
+        predictions[name] = rows
+        if detail:
+            elapsed = round(1000 * (perf_counter() - started), 2)
+            offsets, clipped = prediction_offsets(text, tokenizer, rows)
+            metadata[name] = {"ms": elapsed, "offsets": offsets, "truncated": clipped}
+    if detail:
+        return {"predictions": predictions, "metadata": metadata}
+    return predictions
+
+
+# Load once per worker. A failed cold start must remain retryable.
+ocr_lock = Lock()
+ocr_pair = None
+
 
 @app.post("/ocr")
-async def extract_text_from_image(file: UploadFile = File(...)):
-    global ocr_processor, ocr_model
+def extract_text_from_image(file: UploadFile = File(...)):
+    """Transcribe one handwritten line. The caller should review the result."""
+    from PIL import Image, ImageOps, UnidentifiedImageError
+    global ocr_pair
+    limit = 8 * 1024 * 1024
+    contents = file.file.read(limit + 1)
+    if len(contents) > limit:
+        return JSONResponse(status_code=413, content={"error": "Image exceeds 8 MB."})
     try:
-        from PIL import Image
-        from transformers import TrOCRProcessor, VisionEncoderDecoderModel
-        import io
-        
-        # Load image from the uploaded bytes
-        contents = await file.read()
-        image = Image.open(io.BytesIO(contents)).convert("RGB")
-        
-        if ocr_processor is None:
-            # We use Microsoft's TrOCR which is designed specifically for handwritten text
-            print("Loading TrOCR model for Handwriting Recognition (this might take a moment)...")
-            ocr_processor = TrOCRProcessor.from_pretrained("microsoft/trocr-base-handwritten")
-            ocr_model = VisionEncoderDecoderModel.from_pretrained("microsoft/trocr-base-handwritten").to(device)
-            
-        pixel_values = ocr_processor(image, return_tensors="pt").pixel_values.to(device)
-        generated_ids = ocr_model.generate(pixel_values)
-        extracted_text = ocr_processor.batch_decode(generated_ids, skip_special_tokens=True)[0]
-        
-        return JSONResponse({"text": extracted_text})
-        
-    except ImportError:
-        return JSONResponse(status_code=500, content={"error": "OCR dependencies missing (transformers, pillow). Please run: pip install pillow"})
-    except Exception as e:
-        return JSONResponse(status_code=500, content={"error": str(e)})
+        with Image.open(io.BytesIO(contents), formats=["PNG", "JPEG"]) as src:
+            if src.width * src.height > 16_000_000:
+                return JSONResponse(status_code=413, content={"error": "Image exceeds 16 megapixels."})
+            image = ImageOps.exif_transpose(src).convert("RGB")
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+        return JSONResponse(status_code=400, content={"error": "Expected a valid PNG or JPEG."})
+
+    try:
+        with ocr_lock, torch.inference_mode():
+            if ocr_pair is None:
+                from transformers import TrOCRProcessor, VisionEncoderDecoderModel
+                checkpoint = "microsoft/trocr-base-handwritten"
+                processor = TrOCRProcessor.from_pretrained(checkpoint)
+                model = VisionEncoderDecoderModel.from_pretrained(checkpoint).to(device).eval()
+                ocr_pair = processor, model
+            processor, model = ocr_pair
+            pixels = processor(images=image, return_tensors="pt").pixel_values.to(device)
+            ids = model.generate(pixels)
+            return {"text": processor.batch_decode(ids, skip_special_tokens=True)[0].strip()}
+    except Exception:
+        import logging
+        logging.getLogger(__name__).exception("Handwriting recognition failed")
+        return JSONResponse(status_code=503, content={"error": "Handwriting OCR unavailable. Retry later."})
+
 
 @app.get("/", response_class=HTMLResponse)
 async def get_html():
